@@ -1,0 +1,64 @@
+[package]
+name = "anydrop-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio.workspace = true
+quinn.workspace = true
+rustls.workspace = true
+rcgen.workspace = true
+mdns-sd.workspace = true
+lz4_flex.workspace = true
+blake3.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+bincode.workspace = true
+uuid.workspace = true
+image.workspace = true
+dirs.workspace = true
+hostname.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+walkdir.workspace = true
+bytes.workspace = true
+if-addrs.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.5"
+objc2-foundation = { version = "0.2", features = [
+    "NSArray",
+    "NSData",
+    "NSDictionary",
+    "NSObject",
+    "NSString",
+    "NSURL",
+    "NSThread",
+    "block2",
+] }
+objc2-app-kit = { version = "0.2", features = [
+    "NSPasteboard",
+    "NSPasteboardItem",
+] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = "3.12"
+tracing-subscriber.workspace = true

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnyDrop — Windows ↔ macOS 隔空投送与通用剪贴板</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="drag-overlay" class="drag-overlay hidden">
+    <div class="drag-overlay-box">
+      <div class="radar-icon large"></div>
+      <h2>松开鼠标即可准备隔空投送</h2>
+      <p id="drag-overlay-hint">支持任意文件与完整文件夹递归流式传输</p>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <span class="ring r1"></span>
+        <span class="ring r2"></span>
+        <span class="dot"></span>
+      </div>
+      <div>
+        <h1>AnyDrop</h1>
+        <p id="local-subtitle" class="subtitle">正在初始化加密引擎...</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="btn-direct-connect" class="btn ghost" title="跨网段或路由器隔离时手动输入对方 IP:端口">
+        + 手动连接 IP
+      </button>
+      <button id="btn-settings" class="btn ghost">
+        设置
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: AirDrop Radar + File/Folder Drop Zone -->
+    <section class="panel radar-panel">
+      <div class="panel-header">
+        <div>
+          <h2>附近设备雷达</h2>
+          <span class="hint">同一局域网 mDNS 自动发现 · QUIC TLS 1.3 多路复用加密直连</span>
+        </div>
+        <span id="peer-count-badge" class="badge">0 台在线</span>
+      </div>
+
+      <div id="drop-zone" class="drop-zone">
+        <div class="drop-zone-inner">
+          <div class="drop-actions">
+            <span class="drop-icon">📂</span>
+            <div>
+              <strong>将文件或文件夹拖放到此处</strong>
+              <p>选择待投送内容后点击下方任意设备即可秒传；已配对设备支持免确认自动接收</p>
+            </div>
+          </div>
+          <div class="drop-buttons">
+            <button id="btn-pick-files" class="btn secondary">选择文件</button>
+            <button id="btn-pick-folder" class="btn secondary">选择文件夹</button>
+          </div>
+        </div>
+
+        <div id="staged-bar" class="staged-bar hidden">
+          <div class="staged-info">
+            <span class="pulse-dot"></span>
+            <span id="staged-summary">已暂存 0 个项目</span>
+          </div>
+          <button id="btn-clear-staged" class="btn text-btn">清空暂存</button>
+        </div>
+      </div>
+
+      <div id="peers-grid" class="peers-grid">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- Right Column: Universal Clipboard + Transfer Queue -->
+    <aside class="side-column">
+      <section class="panel clip-panel">
+        <div class="panel-header">
+          <div>
+            <h2>通用剪贴板</h2>
+            <span class="hint">按需延迟拉取 (Lazy Pull) · 支持文本 / HTML / 截图 / 复制文件</span>
+          </div>
+          <label class="switch" title="开启或暂停与已信任设备的剪贴板同步">
+            <input type="checkbox" id="toggle-clipboard" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="clip-feed" class="clip-feed">
+          <div class="empty-small">
+            与对端完成「配对信任」后，在一端按 <code>Cmd+C</code> / <code>Ctrl+C</code> 复制文本、截图或在 Finder / 资源管理器复制文件，另一端按粘贴即可按需高速拉取。
+          </div>
+        </div>
+      </section>
+
+      <section class="panel transfer-panel">
+        <div class="panel-header">
+          <div>
+            <h2>传输队列</h2>
+            <span class="hint">LZ4 自适应压缩 · BLAKE3 完整性校验</span>
+          </div>
+        </div>
+        <div id="transfer-list" class="transfer-list">
+          <div class="empty-small">暂无文件传输记录</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Modal: Incoming AirDrop Ask -->
+  <div id="modal-ask" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-tag">隔空投送请求</div>
+      <h3 id="ask-title">收到文件投送</h3>
+      <p id="ask-meta" class="modal-sub"></p>
+      <div id="ask-preview-wrap" class="ask-preview-wrap hidden">
+        <img id="ask-preview-img" alt="预览缩略图" />
+      </div>
+      <ul id="ask-file-list" class="ask-file-list"></ul>
+      <div class="pin-strip">
+        <span>安全连接指纹码：</span>
+        <code id="ask-pin">---</code>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-ask-decline" class="btn danger">拒绝</button>
+        <button id="btn-ask-save-as" class="btn secondary">另存到...</button>
+        <button id="btn-ask-accept" class="btn primary">接受并保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Incoming 6-digit SAS Pairing Prompt -->
+  <div id="modal-pair" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-tag">双向信任配对</div>
+      <h3 id="pair-title">设备请求配对</h3>
+      <p class="modal-sub">请核对两台电脑屏幕上显示的 6 位安全验证码是否完全一致。配对后将开启<strong>通用剪贴板自动同步</strong>与<strong>免确认文件直传</strong>。</p>
+      <div class="pin-display" id="pair-pin-code">000-000</div>
+      <div class="modal-actions">
+        <button id="btn-pair-decline" class="btn danger">拒绝</button>
+        <button id="btn-pair-accept" class="btn primary">确认一致并信任</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Direct IP Connect -->
+  <div id="modal-direct" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>手动直连设备 IP:端口</h3>
+      <p class="modal-sub">当公司/酒店 Wi-Fi 开启了组播隔离导致雷达无法自动发现时，可输入对方界面顶部显示的 <code>IP:端口</code> 直接建立加密连接。</p>
+      <input id="input-direct-addr" class="text-input" type="text" placeholder="例如 192.168.1.108:54321" />
+      <p id="direct-error" class="error-text hidden"></p>
+      <div class="modal-actions">
+        <button id="btn-direct-cancel" class="btn ghost">取消</button>
+        <button id="btn-direct-submit" class="btn primary">立即连接</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Settings -->
+  <div id="modal-settings" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>AnyDrop 本机设置</h3>
+      <label class="field-label">本机显示名称
+        <input id="input-device-name" class="text-input" type="text" />
+      </label>
+      <label class="field-label">默认接收保存目录
+        <div class="input-row">
+          <input id="input-download-dir" class="text-input" type="text" readonly />
+          <button id="btn-browse-dl" class="btn secondary">浏览</button>
+        </div>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="chk-auto-accept" />
+        <span>自动接收已配对信任设备发来的文件（无需每次弹窗确认）</span>
+      </label>
+      <div class="cert-box">
+        <div>本机局域网地址：<code id="settings-lan-addr">-</code></div>
+        <div>TLS 1.3 证书指纹：<code id="settings-cert-fp">-</code></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-settings-close" class="btn ghost">取消</button>
+        <button id="btn-settings-save" class="btn primary">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="app.js"></script>
+</body>
+</html>
